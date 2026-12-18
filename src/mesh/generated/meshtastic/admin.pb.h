@@ -24,7 +24,9 @@ typedef enum _meshtastic_OTAMode {
     /* Reboot into OTA mode for BLE firmware update */
     meshtastic_OTAMode_OTA_BLE = 1,
     /* Reboot into OTA mode for WiFi firmware update */
-    meshtastic_OTAMode_OTA_WIFI = 2
+    meshtastic_OTAMode_OTA_WIFI = 2,
+    /* Reboot into GFSK OTA bootloader (nRF52840) */
+    meshtastic_OTAMode_OTA_GFSK = 3
 } meshtastic_OTAMode;
 
 /* TODO: REPLACE */
@@ -131,7 +133,20 @@ typedef struct _meshtastic_AdminMessage_OTAEvent {
     /* A 32 byte hash of the OTA firmware.
  Used to verify the integrity of the firmware before applying an update. */
     meshtastic_AdminMessage_OTAEvent_ota_hash_t ota_hash;
+    /* Optional center frequency in Hz for GFSK OTA mode (0 = auto-select quiet regional slot). */
+    uint32_t freq_hz;
+    /* Optional channel bandwidth in kHz for GFSK OTA mode (0 = auto, 250 = narrow/80k, 500 = wide/250k). */
+    uint32_t bw_khz;
 } meshtastic_AdminMessage_OTAEvent;
+
+typedef PB_BYTES_ARRAY_T(16) meshtastic_AdminMessage_OTAResponse_auth_key_t;
+/* Response to an OTAEvent (e.g. OTA_GFSK) with derived auth key and resolved RF parameters. */
+typedef struct _meshtastic_AdminMessage_OTAResponse {
+    meshtastic_AdminMessage_OTAResponse_auth_key_t auth_key;
+    uint32_t target_id;
+    uint32_t freq_hz;
+    uint32_t bw_khz;
+} meshtastic_AdminMessage_OTAResponse;
 
 typedef PB_BYTES_ARRAY_T(32) meshtastic_LockdownAuth_passphrase_t;
 /* Lockdown passphrase delivery payload.
@@ -586,6 +601,8 @@ typedef struct _meshtastic_AdminMessage {
      once, so a client can preview a newly set ringtone or let the user
      locate the node. Ignored on builds without RTTTL support. */
         bool play_ringtone_request;
+        /* Response to an OTA_GFSK request with derived auth key and resolved RF parameters */
+        meshtastic_AdminMessage_OTAResponse ota_response;
     };
     /* The node generates this key and sends it with any get_x_response packets.
  The client MUST include the same key with any set_x commands. Key expires after 300 seconds.
@@ -600,8 +617,8 @@ extern "C" {
 
 /* Helper constants for enums */
 #define _meshtastic_OTAMode_MIN meshtastic_OTAMode_NO_REBOOT_OTA
-#define _meshtastic_OTAMode_MAX meshtastic_OTAMode_OTA_WIFI
-#define _meshtastic_OTAMode_ARRAYSIZE ((meshtastic_OTAMode)(meshtastic_OTAMode_OTA_WIFI+1))
+#define _meshtastic_OTAMode_MAX meshtastic_OTAMode_OTA_GFSK
+#define _meshtastic_OTAMode_ARRAYSIZE ((meshtastic_OTAMode)(meshtastic_OTAMode_OTA_GFSK+1))
 
 #define _meshtastic_AdminMessage_ConfigType_MIN meshtastic_AdminMessage_ConfigType_DEVICE_CONFIG
 #define _meshtastic_AdminMessage_ConfigType_MAX meshtastic_AdminMessage_ConfigType_DEVICEUI_CONFIG
@@ -632,6 +649,7 @@ extern "C" {
 
 
 
+
 #define meshtastic_KeyVerificationAdmin_message_type_ENUMTYPE meshtastic_KeyVerificationAdmin_MessageType
 
 
@@ -646,7 +664,8 @@ extern "C" {
 /* Initializer values for message structs */
 #define meshtastic_AdminMessage_init_default     {0, {0}, {0, {0}}}
 #define meshtastic_AdminMessage_InputEvent_init_default {0, 0, 0, 0}
-#define meshtastic_AdminMessage_OTAEvent_init_default {_meshtastic_OTAMode_MIN, {0, {0}}}
+#define meshtastic_AdminMessage_OTAEvent_init_default {_meshtastic_OTAMode_MIN, {0, {0}}, 0, 0}
+#define meshtastic_AdminMessage_OTAResponse_init_default {{0, {0}}, 0, 0, 0}
 #define meshtastic_LockdownAuth_init_default     {{0, {0}}, 0, 0, 0, 0, 0}
 #define meshtastic_HamParameters_init_default    {"", 0, 0, "", ""}
 #define meshtastic_NodeRemoteHardwarePinsResponse_init_default {0, {meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default, meshtastic_NodeRemoteHardwarePin_init_default}}
@@ -662,7 +681,8 @@ extern "C" {
 #define meshtastic_AS3935_config_init_default    {false, 0}
 #define meshtastic_AdminMessage_init_zero        {0, {0}, {0, {0}}}
 #define meshtastic_AdminMessage_InputEvent_init_zero {0, 0, 0, 0}
-#define meshtastic_AdminMessage_OTAEvent_init_zero {_meshtastic_OTAMode_MIN, {0, {0}}}
+#define meshtastic_AdminMessage_OTAEvent_init_zero {_meshtastic_OTAMode_MIN, {0, {0}}, 0, 0}
+#define meshtastic_AdminMessage_OTAResponse_init_zero {{0, {0}}, 0, 0, 0}
 #define meshtastic_LockdownAuth_init_zero        {{0, {0}}, 0, 0, 0, 0, 0}
 #define meshtastic_HamParameters_init_zero       {"", 0, 0, "", ""}
 #define meshtastic_NodeRemoteHardwarePinsResponse_init_zero {0, {meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero, meshtastic_NodeRemoteHardwarePin_init_zero}}
@@ -684,6 +704,12 @@ extern "C" {
 #define meshtastic_AdminMessage_InputEvent_touch_y_tag 4
 #define meshtastic_AdminMessage_OTAEvent_reboot_ota_mode_tag 1
 #define meshtastic_AdminMessage_OTAEvent_ota_hash_tag 2
+#define meshtastic_AdminMessage_OTAEvent_freq_hz_tag 3
+#define meshtastic_AdminMessage_OTAEvent_bw_khz_tag 4
+#define meshtastic_AdminMessage_OTAResponse_auth_key_tag 1
+#define meshtastic_AdminMessage_OTAResponse_target_id_tag 2
+#define meshtastic_AdminMessage_OTAResponse_freq_hz_tag 3
+#define meshtastic_AdminMessage_OTAResponse_bw_khz_tag 4
 #define meshtastic_LockdownAuth_passphrase_tag   1
 #define meshtastic_LockdownAuth_boots_remaining_tag 2
 #define meshtastic_LockdownAuth_valid_until_epoch_tag 3
@@ -799,6 +825,7 @@ extern "C" {
 #define meshtastic_AdminMessage_sensor_config_tag 103
 #define meshtastic_AdminMessage_lockdown_auth_tag 104
 #define meshtastic_AdminMessage_play_ringtone_request_tag 105
+#define meshtastic_AdminMessage_ota_response_tag 106
 #define meshtastic_AdminMessage_session_passkey_tag 101
 
 /* Struct field encoding specification for nanopb */
@@ -864,7 +891,8 @@ X(a, STATIC,   SINGULAR, BYTES,    session_passkey, 101) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload_variant,ota_request,ota_request), 102) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload_variant,sensor_config,sensor_config), 103) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload_variant,lockdown_auth,lockdown_auth), 104) \
-X(a, STATIC,   ONEOF,    BOOL,     (payload_variant,play_ringtone_request,play_ringtone_request), 105)
+X(a, STATIC,   ONEOF,    BOOL,     (payload_variant,play_ringtone_request,play_ringtone_request), 105) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload_variant,ota_response,ota_response), 106)
 #define meshtastic_AdminMessage_CALLBACK NULL
 #define meshtastic_AdminMessage_DEFAULT NULL
 #define meshtastic_AdminMessage_payload_variant_get_channel_response_MSGTYPE meshtastic_Channel
@@ -888,6 +916,7 @@ X(a, STATIC,   ONEOF,    BOOL,     (payload_variant,play_ringtone_request,play_r
 #define meshtastic_AdminMessage_payload_variant_ota_request_MSGTYPE meshtastic_AdminMessage_OTAEvent
 #define meshtastic_AdminMessage_payload_variant_sensor_config_MSGTYPE meshtastic_SensorConfig
 #define meshtastic_AdminMessage_payload_variant_lockdown_auth_MSGTYPE meshtastic_LockdownAuth
+#define meshtastic_AdminMessage_payload_variant_ota_response_MSGTYPE meshtastic_AdminMessage_OTAResponse
 
 #define meshtastic_AdminMessage_InputEvent_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   event_code,        1) \
@@ -899,9 +928,19 @@ X(a, STATIC,   SINGULAR, UINT32,   touch_y,           4)
 
 #define meshtastic_AdminMessage_OTAEvent_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UENUM,    reboot_ota_mode,   1) \
-X(a, STATIC,   SINGULAR, BYTES,    ota_hash,          2)
+X(a, STATIC,   SINGULAR, BYTES,    ota_hash,          2) \
+X(a, STATIC,   SINGULAR, UINT32,   freq_hz,           3) \
+X(a, STATIC,   SINGULAR, UINT32,   bw_khz,            4)
 #define meshtastic_AdminMessage_OTAEvent_CALLBACK NULL
 #define meshtastic_AdminMessage_OTAEvent_DEFAULT NULL
+
+#define meshtastic_AdminMessage_OTAResponse_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BYTES,    auth_key,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   target_id,         2) \
+X(a, STATIC,   SINGULAR, UINT32,   freq_hz,           3) \
+X(a, STATIC,   SINGULAR, UINT32,   bw_khz,            4)
+#define meshtastic_AdminMessage_OTAResponse_CALLBACK NULL
+#define meshtastic_AdminMessage_OTAResponse_DEFAULT NULL
 
 #define meshtastic_LockdownAuth_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, BYTES,    passphrase,        1) \
@@ -1021,6 +1060,7 @@ X(a, STATIC,   OPTIONAL, UINT32,   set_tuning_cap_pf,   1)
 extern const pb_msgdesc_t meshtastic_AdminMessage_msg;
 extern const pb_msgdesc_t meshtastic_AdminMessage_InputEvent_msg;
 extern const pb_msgdesc_t meshtastic_AdminMessage_OTAEvent_msg;
+extern const pb_msgdesc_t meshtastic_AdminMessage_OTAResponse_msg;
 extern const pb_msgdesc_t meshtastic_LockdownAuth_msg;
 extern const pb_msgdesc_t meshtastic_HamParameters_msg;
 extern const pb_msgdesc_t meshtastic_NodeRemoteHardwarePinsResponse_msg;
@@ -1039,6 +1079,7 @@ extern const pb_msgdesc_t meshtastic_AS3935_config_msg;
 #define meshtastic_AdminMessage_fields &meshtastic_AdminMessage_msg
 #define meshtastic_AdminMessage_InputEvent_fields &meshtastic_AdminMessage_InputEvent_msg
 #define meshtastic_AdminMessage_OTAEvent_fields &meshtastic_AdminMessage_OTAEvent_msg
+#define meshtastic_AdminMessage_OTAResponse_fields &meshtastic_AdminMessage_OTAResponse_msg
 #define meshtastic_LockdownAuth_fields &meshtastic_LockdownAuth_msg
 #define meshtastic_HamParameters_fields &meshtastic_HamParameters_msg
 #define meshtastic_NodeRemoteHardwarePinsResponse_fields &meshtastic_NodeRemoteHardwarePinsResponse_msg
@@ -1057,7 +1098,8 @@ extern const pb_msgdesc_t meshtastic_AS3935_config_msg;
 #define MESHTASTIC_MESHTASTIC_ADMIN_PB_H_MAX_SIZE meshtastic_AdminMessage_size
 #define meshtastic_AS3935_config_size            6
 #define meshtastic_AdminMessage_InputEvent_size  14
-#define meshtastic_AdminMessage_OTAEvent_size    36
+#define meshtastic_AdminMessage_OTAEvent_size    48
+#define meshtastic_AdminMessage_OTAResponse_size 36
 #define meshtastic_AdminMessage_size             511
 #define meshtastic_DS248X_config_size            6
 #define meshtastic_HamParameters_size            47

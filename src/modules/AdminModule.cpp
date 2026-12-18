@@ -25,6 +25,7 @@
 #include "main.h"
 #ifdef ARCH_NRF52
 #include "main.h"
+#include "platform/nrf52/GfskOta.h"
 #endif
 #ifdef ARCH_PORTDUINO
 #include "PortduinoGlue.h"
@@ -435,6 +436,71 @@ bool AdminModule::handleReceivedProtobuf(const meshtastic_MeshPacket &mp, meshta
             sendWarningAndLog(meshtastic_ClientNotification_NotificationType_OTA_PARTITION_SWITCH_FAILED,
                               "Unable to switch to the OTA partition.");
         }
+#elif defined(ARCH_NRF52)
+        meshtastic_OTAMode const mode = r->ota_request.reboot_ota_mode;
+        if (mode != meshtastic_OTAMode_OTA_GFSK) {
+            sendWarningAndLog(meshtastic_ClientNotification_NotificationType_OTA_MODE_UNSUPPORTED,
+                              "nRF52 only supports GFSK OTA request mode");
+            myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
+            break;
+        }
+        if (!(mp.pki_encrypted || mp.from == 0) || config.security.private_key.size != 32) {
+            LOG_WARN("OTA_GFSK denied: requires PKI or local request with valid node key");
+            myReply = allocErrorResponse(meshtastic_Routing_Error_NOT_AUTHORIZED, &mp);
+            break;
+        }
+        if (!nrf52HasGfskBootloader()) {
+            sendWarningAndLog(meshtastic_ClientNotification_NotificationType_OTA_MODE_UNSUPPORTED,
+                              "Bootloader does not support GFSK OTA");
+            myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
+            break;
+        }
+        if (r->ota_request.ota_hash.size != 0 && r->ota_request.ota_hash.size != 32) {
+            sendWarningAndLog(meshtastic_ClientNotification_NotificationType_OTA_INVALID_HASH,
+                              "Cannot start OTA: Invalid `ota_hash` provided.");
+            myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
+            break;
+        }
+
+        uint32_t freqHz = 0;
+        uint32_t bwKhz = 0;
+        uint8_t maxTxDbm = 10;
+        if (!nrf52ResolveGfskRfParams(r->ota_request.freq_hz, r->ota_request.bw_khz, freqHz, bwKhz, maxTxDbm)) {
+            LOG_WARN("OTA_GFSK denied: invalid RF params freq=%u bw=%u", r->ota_request.freq_hz, r->ota_request.bw_khz);
+            myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
+            break;
+        }
+
+        GdfuAuthRecord rec{};
+        rec.flags = (r->ota_request.ota_hash.size == 32) ? GDFU_AUTH_FLAG_PIN_HASH : 0u;
+        rec.max_tx_dbm = maxTxDbm;
+        rec.rf_mode = (bwKhz == 500u) ? GDFU_RF_MODE_WIDE : GDFU_RF_MODE_NARROW;
+        rec.freq_hz = freqHz;
+        if (!nrf52DeriveGfskAuthKey(config.security.private_key.bytes, rec.auth_key)) {
+            myReply = allocErrorResponse(meshtastic_Routing_Error_BAD_REQUEST, &mp);
+            break;
+        }
+        if (r->ota_request.ota_hash.size == 32) {
+            memcpy(rec.expected_sha256, r->ota_request.ota_hash.bytes, 32);
+        }
+
+        meshtastic_AdminMessage resp = meshtastic_AdminMessage_init_default;
+        resp.which_payload_variant = meshtastic_AdminMessage_ota_response_tag;
+        resp.ota_response.auth_key.size = 16;
+        memcpy(resp.ota_response.auth_key.bytes, rec.auth_key, 16);
+        resp.ota_response.target_id = nrf52GfskTargetId();
+        resp.ota_response.freq_hz = freqHz;
+        resp.ota_response.bw_khz = bwKhz;
+        setPassKey(&resp);
+        myReply = allocDataProtobuf(resp);
+        if (myReply && mp.pki_encrypted) {
+            myReply->pki_encrypted = true;
+        }
+
+        LOG_INFO("OTA_GFSK scheduled in 5s: target=0x%08x freq=%u bw=%u kHz tx_cap=%u dBm",
+                 resp.ota_response.target_id, freqHz, bwKhz, maxTxDbm);
+        nrf52ScheduleGfskOta(rec, 5000);
+        break;
 #endif
         int s = 1; // Reboot in 1 second, hard coded
         LOG_INFO("Reboot in %d seconds", s);
@@ -2028,7 +2094,8 @@ bool AdminModule::messageIsResponse(const meshtastic_AdminMessage *r)
         r->which_payload_variant == meshtastic_AdminMessage_get_ringtone_response_tag ||
         r->which_payload_variant == meshtastic_AdminMessage_get_device_connection_status_response_tag ||
         r->which_payload_variant == meshtastic_AdminMessage_get_node_remote_hardware_pins_response_tag ||
-        r->which_payload_variant == meshtastic_AdminMessage_get_ui_config_response_tag)
+        r->which_payload_variant == meshtastic_AdminMessage_get_ui_config_response_tag ||
+        r->which_payload_variant == meshtastic_AdminMessage_ota_response_tag)
         return true;
     else
         return false;

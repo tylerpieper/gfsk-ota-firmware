@@ -1059,6 +1059,13 @@ void Power::powerCommandsCheck()
         enterDfuMode(); // never returns
     }
 #endif
+#ifdef ARCH_NRF52
+    if (enterGfskOtaAtMsec && Throttle::deadlinePassed(enterGfskOtaAtMsec)) {
+        enterGfskOtaAtMsec = 0;
+        extern void nrf52EnterGfskOta();
+        nrf52EnterGfskOta(); // never returns
+    }
+#endif
 }
 
 void Power::reboot()
